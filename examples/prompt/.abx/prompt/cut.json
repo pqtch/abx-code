@@ -1,0 +1,5 @@
+{
+  "tools": {
+    "LSP": "the fixture never needs language-server lookups, so its description is dead weight"
+  }
+}

@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""test — plants one bad folder per rule of the prompt standard and shows check refuses each, and passes a good one.
+
+Usage: test          (exit 0 when every plant is refused with its reason and the good folders pass)
+"""
+import json, os, subprocess, sys, tempfile
+
+CHECK = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'check')
+GOOD = {
+    'sections/10-a.md': '---\ndescription: x\n---\nA text',
+    'sections/20-b.md': 'B text',
+    'cut.json': json.dumps({'sections': {'memory': 'why'}, 'tools': {'WebSearch': 'why'}, 'attachments': {'todo_reminder': 'why'}}),
+    'tools/Bash.md': 'extra',
+    'tools/Read.md': '---\nmode: replace\n---\nnew',
+    'tools/Monitor.md': '---\ndeferred: true\n---\n',
+    'surfaces/vs/sections/a.md': 'surface a',
+    'surfaces/vs/cut.json': json.dumps({'tools': {'Agent': 'why'}}),
+    'surfaces/vs/tools/Bash.md': 'more',
+}
+
+
+def build(files):
+    root = tempfile.mkdtemp(prefix='prompt-check-')
+    for rel, text in files.items():
+        p = os.path.join(root, '.abx/prompt', rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        open(p, 'w').write(text)
+    return root
+
+
+def run(root, *args, stdin=None):
+    r = subprocess.run([CHECK, '--root', root, *args], input=stdin, capture_output=True, text=True)
+    return r.returncode, (r.stdout + r.stderr).strip()
+
+
+PLANTS = [  # (what is planted, files to change, expected words in the refusal)
+    ('a cut with an empty reason', {'cut.json': json.dumps({'tools': {'WebSearch': ''}})}, 'has no reason'),
+    ('a cut with no reason (not a string)', {'cut.json': json.dumps({'sections': {'memory': None}})}, 'has no reason'),
+    ('a malformed cut.json', {'cut.json': '{nope'}, 'not valid JSON'),
+    ('a fourth cut key', {'cut.json': json.dumps({'prompts': {}})}, 'unknown key "prompts"'),
+    ('a bad tool mode', {'tools/Bash.md': '---\nmode: sideways\n---\nx'}, 'mode must be append or replace'),
+    ('a tool text with neither body nor deferred', {'tools/Bash.md': '---\nmode: append\n---\n'}, 'neither a body nor a deferred key'),
+    ('a bad deferred value', {'tools/Bash.md': '---\ndeferred: maybe\n---\n'}, 'deferred must be true or false'),
+    ('a duplicate section id', {'sections/30-a.md': 'again'}, 'section id "a" is used twice'),
+    ('an over-budget base', {'sections/30-big.md': 'x' * 40001}, 'over the budget of 40000'),
+    ('an over-budget surface (base + overlay)', {'sections/30-big.md': 'x' * 39990, 'surfaces/vs/sections/z.md': 'y' * 100}, 'surface vs is'),
+    ('a stray file', {'notes.txt': 'hi'}, 'stray file'),
+    ('a stray file inside tools/', {'tools/Bash.txt': 'hi'}, 'only .md files belong in tools/'),
+    ('a stray folder', {'misc/x.md': 'hi'}, 'stray folder'),
+    ('a stray file in a surface', {'surfaces/vs/readme.md': 'hi'}, 'stray file'),
+]
+
+
+def main():
+    bad = 0
+
+    def expect(label, ok, detail=''):
+        nonlocal bad
+        print(('ok    ' if ok else 'FAIL  ') + label + (f'  [{detail}]' if detail and not ok else ''))
+        bad += not ok
+
+    code, out = run(build(GOOD))
+    expect('a good folder passes', code == 0, out)
+    code, out = run(build({}), )
+    expect('no folder: nothing to check', code == 0, out)
+    for label, change, words in PLANTS:
+        files = {**GOOD, **change}
+        code, out = run(build(files))
+        expect(f'refused: {label}', code == 1 and words in out, f'exit {code}: {out}')
+    # an under-budget base that fits, and a surface that REPLACES a base section does not count it twice
+    code, out = run(build({'sections/10-a.md': 'x' * 30000, 'surfaces/vs/sections/a.md': 'y' * 30000}))
+    expect('a surface section replacing a base id is not counted twice', code == 0, out)
+    # the hook's mode: one file's proposed content, judged in its folder
+    root = build(GOOD)
+    code, out = run(root, '--stdin', '.abx/prompt/tools/Bash.md', stdin='---\nmode: nope\n---\nx')
+    expect('--stdin refuses a bad proposed file', code == 1 and 'mode must be' in out, out)
+    code, out = run(root, '--stdin', '.abx/prompt/tools/Bash.md', stdin='fine')
+    expect('--stdin passes a good proposed file', code == 0, out)
+    code, out = run(root, '--stdin', '.abx/prompt/sections/40-b.md', stdin='dup of b')
+    expect('--stdin refuses a section that duplicates an id', code == 1 and 'used twice' in out, out)
+    root = build({**GOOD, 'tools/Read.md': 'x'})  # a good file proposed while ANOTHER file is bad is not blamed on it
+    root2 = build({**GOOD, 'tools/Read.md': '---\nmode: zzz\n---\nx'})
+    code, out = run(root2, '--stdin', '.abx/prompt/tools/Bash.md', stdin='fine')
+    expect('--stdin does not blame the written file for another file', code == 0, out)
+    # the state: a cut id that matched nothing is refused
+    root = build(GOOD)
+    os.makedirs(os.path.join(root, '.abx/state/prompt'))
+    json.dump({'unmatched': {'sections': ['memory'], 'tools': []}}, open(os.path.join(root, '.abx/state/prompt/s1.json'), 'w'))
+    code, out = run(root, '--state')
+    expect('--state refuses an unmatched cut', code == 1 and 'cut section "memory" matches nothing' in out, out)
+    json.dump({'unmatched': {'sections': [], 'tools': []}}, open(os.path.join(root, '.abx/state/prompt/s1.json'), 'w'))
+    code, out = run(root, '--state')
+    expect('--state passes a clean state', code == 0, out)
+    json.dump({'error': 'cut.json: not valid JSON'}, open(os.path.join(root, '.abx/state/prompt/s1.json'), 'w'))
+    code, out = run(root, '--state')
+    expect('--state refuses a recorded error', code == 1 and 'could not apply' in out, out)
+    print('all pass' if not bad else f'{bad} FAILED')
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

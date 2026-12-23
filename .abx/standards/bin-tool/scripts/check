@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""check — the bin-tool standard: every executable in .abx/bin opens with a header an agent can read.
+
+Usage: check                    every tool in .abx/bin (blocks: exit 1 on any)
+       check --stdin <path>     one tool's proposed content on stdin, judged as if at <path> (the standards hook)
+Exit 0 pass, 1 a tool breaks the shape (one line each: path: what is wrong), 2 the check could not run.
+The shape (SKILL.md two folders up): line 1 a shebang; within lines 2-5 "<name> — <what it does>";
+within the first 60 lines "Usage: <name> ...". The mold is templates/TOOL.tmp.
+"""
+import os, re, sys
+
+ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), '../../../..'))
+BIN = os.path.join(ROOT, '.abx/bin')
+MARK = re.compile(r'^\s*(?:#+|//|"""|\'\'\')?\s?')
+
+
+def problems(name, text):
+    lines = text.split('\n')[:60]
+    if not lines or not lines[0].startswith('#!'):
+        return ['line 1 must be a shebang (#!/usr/bin/env bash, python3, deno ...)']
+    h = [MARK.sub('', l, count=1) for l in lines]
+    out = []
+    if not any(re.match(re.escape(name) + r'\s+[—-]+\s+\S', l) for l in h[1:5]):
+        out.append(f'lines 2-5 must name it: "{name} — <what it does>"')
+    if not any(l.startswith(f'Usage: {name}') for l in h):
+        out.append(f'the first 60 lines must hold "Usage: {name} <arguments>"')
+    return out
+
+
+def main(argv):
+    if argv[:1] == ['--stdin']:
+        if len(argv) < 2:
+            print('check: --stdin needs the path', file=sys.stderr); return 2
+        probs = problems(os.path.basename(argv[1]), sys.stdin.read())
+        for p in probs:
+            print(f'{argv[1]}: {p}')
+        return 1 if probs else 0
+    if argv:
+        print(__doc__); return 2
+    if not os.path.isdir(BIN):
+        print('bin-tool standard: no .abx/bin folder (nothing to check)'); return 0
+    bad = n = 0
+    for name in sorted(os.listdir(BIN)):
+        p = os.path.realpath(os.path.join(BIN, name))
+        if not os.path.isfile(p) or not os.access(p, os.X_OK):
+            continue
+        n += 1
+        for prob in problems(name, open(p, errors='replace').read()):
+            print(f'.abx/bin/{name}: {prob}'); bad += 1
+    if not bad:
+        print(f'bin-tool standard: {n} tool(s) pass' if n else 'bin-tool standard: no executables in .abx/bin (nothing to check)')
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# check — the git standard: a commit subject reads `<area>: <what changed>`.
+# Usage: check <message-file>      (a commit-msg hook can call it; blocks)
+#        check --subject "<text>"  (try a subject; the standards hook runs this on git commit -m)
+#        check --log [<n>]         (how many of the last n subjects pass, in this repo whatever the cwd; default 200; reports, never blocks)
+# Exit 0 it has the shape, 1 it does not (the shape and examples on stderr), 2 the check could not run.
+# The standard is SKILL.md two folders up.
+set -u
+# The rules live in spec.json beside scripts/ (also shown to the model by the standards hook).
+HERE="$(dirname "$(readlink -f "$0")")"
+SPEC="$HERE/../spec.json"
+ROOT="$(cd "$HERE/../../../.." && pwd)"   # the repo this script lives in, not the caller's cwd
+spec() { python3 -I -c 'import json,sys
+d=json.load(open(sys.argv[1])); r={x["id"]:x for x in d["rules"]}; k=sys.argv[2]
+if k=="shape": print(r["shape"]["regex"],end="")
+elif k=="own": print(r["own"]["regex"],end="")
+elif k=="head": print(d["refusal"]["head"],end="")
+elif k=="shapetext": print(d["refusal"]["shape"],end="")
+elif k=="examples": print("\n          ".join(r["shape"]["examples"]),end="")' "$SPEC" "$1"; }
+SHAPE="$(spec shape)" OWN="$(spec own)" || { echo "check: cannot read $SPEC" >&2; exit 2; }
+[ -n "$SHAPE" ] || { echo "check: cannot read $SPEC" >&2; exit 2; }
+
+ok() { printf '%s' "$1" | grep -qE "$SHAPE" || printf '%s' "$1" | grep -qE "$OWN"; }
+
+case "${1:-}" in
+  --subject) [ $# -ge 2 ] || { echo "check: --subject needs the text" >&2; exit 2; }; subject="$2" ;;
+  --log)
+    n="${2:-200}"; pass=0; total=0
+    while IFS= read -r s; do total=$((total+1)); ok "$s" && pass=$((pass+1)); done < <(git -C "$ROOT" log -"$n" --format=%s 2>/dev/null)
+    [ "$total" -gt 0 ] || { echo "check: cannot read git log here" >&2; exit 2; }
+    echo "git standard: $pass of the last $total subjects have the shape"; exit 0 ;;
+  ''|-h|--help) sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) [ -f "$1" ] || { echo "check: no message file at $1" >&2; exit 2; }
+     subject="$(git stripspace --strip-comments < "$1" 2>/dev/null | head -n 1)" || exit 2 ;;
+esac
+subject="$(printf '%s' "$subject" | head -n 1)"
+[ -n "$subject" ] || exit 0          # an empty message: git aborts the commit itself
+ok "$subject" && exit 0
+cat >&2 <<MSG
+$(spec head)
+  yours:  $subject
+  shape:  $(spec shapetext)
+  e.g.    $(spec examples)
+MSG
+exit 1

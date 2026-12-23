@@ -1,0 +1,10 @@
+{
+  "imports": {
+    "@mcp/sdk/": "npm:/@modelcontextprotocol/sdk@1.32.2/"
+  },
+  "tasks": {
+    "test": "deno test --allow-sys=uid --allow-read --allow-run --allow-env --allow-net --allow-write=/tmp,/var/tmp test/",
+    "test:tools": "deno test --allow-read --allow-run --allow-env --allow-write=/tmp ../tools/test/",
+    "demo": "ABX_TOOLS=../tools deno run -A --config deno.json cli.ts ../examples/hello.js"
+  }
+}

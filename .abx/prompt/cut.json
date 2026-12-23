@@ -1,0 +1,40 @@
+{
+  "sections": {
+    "lean_body": "Replaced by prompt:identity, prompt:workspace, prompt:tools-and-codemode and prompt:output.",
+    "pronouns": "Replaced by prompt:output.",
+    "action_caution": "Replaced by prompt:safety-and-guards and abx effect-aware guards.",
+    "session_guidance": "Drops host cloud-review boilerplate; skill invocation moves to prompt:workspace.",
+    "memory": "Claude Code native memory is unused; .abx/standards/facet/memory replaces it.",
+    "act_dont_rederive": "Folded into prompt:tools-and-codemode.",
+    "context_management": "Replaced by .abx/standards/compact and prompt:tools-and-codemode."
+  },
+  "tools": {
+    "NotebookEdit": "Unused; abx.edit and abx.write handle file edits.",
+    "DesignSync": "Unused claude.ai design sync.",
+    "RemoteTrigger": "Unused cloud scheduled triggers.",
+    "EnterWorktree": "Workspace manages git worktrees directly.",
+    "ExitWorktree": "Workspace manages git worktrees directly.",
+    "CronCreate": "Unused host cron scheduling.",
+    "CronDelete": "Unused host cron scheduling.",
+    "CronList": "Unused host cron scheduling.",
+    "PushNotification": "Unused Remote Control notifications.",
+    "LSP": "Unused host LSP wrapper.",
+    "McpTaskCheck": "Unused host MCP task polling.",
+    "Workflow": "Unused host workflow runner.",
+    "ReportFindings": "Unused host findings reporter.",
+    "ScheduleWakeup": "Unused host wakeup scheduler.",
+    "Monitor": "Unused background monitor tool.",
+    "TaskCreate": "Unused native todo tool.",
+    "TaskUpdate": "Unused native todo tool.",
+    "TaskList": "Unused native todo tool.",
+    "TaskGet": "Unused native todo tool.",
+    "SendMessage": "Unused multi-session messaging in standalone abx-code.",
+    "ListAgents": "Unused multi-session agent listing in standalone abx-code."
+  },
+  "attachments": {
+    "auto_mode": "Superseded by abx-code sections and guards.",
+    "output_style": "Replaced by prompt:output.",
+    "output_style_instructions": "Replaced by prompt:output.",
+    "remote_session_change": "Host commit attribution replaced by .abx/standards/git."
+  }
+}

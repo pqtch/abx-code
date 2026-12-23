@@ -1,0 +1,1 @@
+export default { name: "shelly", effects: ["shell"], description: "Declares shell and runs one.", input: { type: "object" }, run: async (_: unknown, ctx: any) => (await ctx.sh(["echo", "ok"])).stdout.trim() };

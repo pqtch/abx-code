@@ -1,0 +1,53 @@
+{
+ "types": [
+  "identity",
+  "feedback",
+  "project",
+  "reference"
+ ],
+ "filename": {
+  "pattern": "^({types})_[a-z0-9][a-z0-9-]*\\.md$",
+  "text": "A memory file is named <type>_<kebab-slug>.md.",
+  "problem": "filename must be <type>_<kebab-slug>.md with type one of {types}"
+ },
+ "slug": "^[a-z0-9][a-z0-9-]*$",
+ "row": {
+  "pattern": "^(\\S+\\.md): (\\S.*)$",
+  "text": "MEMORY.md holds one \"file.md: trigger\" row per file, the file named bare."
+ },
+ "frontmatter": {
+  "missing": {
+   "text": "A memory starts with flat frontmatter: name, description, type.",
+   "problem": "no frontmatter: start with ---, then name, description, type, then ---"
+  },
+  "nested": {
+   "text": "Frontmatter is flat; no nested block such as metadata:.",
+   "problem": "a nested block (e.g. metadata:) is the harness's format, not ours: keep name, description, type flat"
+  },
+  "required": {
+   "name": {
+    "text": "name: a kebab-slug.",
+    "problem": "name: missing or not a kebab-slug"
+   },
+   "description": {
+    "text": "description: specific enough to judge relevance without opening the file.",
+    "problem": "description: missing; make it specific enough to judge relevance without opening the file"
+   },
+   "type": {
+    "text": "type: one of {types}, matching the filename prefix.",
+    "problem": "type: must be one of {types} (got {got})",
+    "mismatch": "type: {type} but the filename prefix is {prefix}; they must match"
+   }
+  }
+ },
+ "forbidden_types": {
+  "user": {
+   "use": "identity",
+   "message": "type: user is the harness's word; ours is identity"
+  }
+ },
+ "body": {
+  "text": "A memory has a body after the frontmatter.",
+  "problem": "no body after the frontmatter"
+ }
+}

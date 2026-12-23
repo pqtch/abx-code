@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "abx": {
+      "command": "deno",
+      "args": [
+        "run",
+        "-A",
+        "--config",
+        "engine/deno.json",
+        "engine/server.ts"
+      ],
+      "env": {
+        "ABX_TOOLS": "tools"
+      }
+    }
+  }
+}

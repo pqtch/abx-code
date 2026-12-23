@@ -1,0 +1,23 @@
+{
+ "rules": [
+  {
+   "id": "shape",
+   "regex": "^[a-z0-9][a-z0-9._+/-]*(\\([^()]+\\))?: [^[:space:]]",
+   "text": "A commit subject reads '<area>: <what changed>': one lowercase word for the folder, facet or tool, an optional (scope), a colon, then what changed.",
+   "examples": [
+    "engine: tools declare their effects",
+    "facet(memory): the row check names the missing file"
+   ]
+  },
+  {
+   "id": "own",
+   "regex": "^(Merge |Revert \"|fixup! |squash! |amend! )",
+   "text": "Git's own subjects pass as they are: a merge, a revert, and the autosquash markers (fixup!, squash!, amend!).",
+   "examples": []
+  }
+ ],
+ "refusal": {
+  "head": "commit refused: the subject is not '<area>: <what changed>'.",
+  "shape": "one lowercase word for the folder, facet or tool, an optional (scope), a colon, then what changed"
+ }
+}

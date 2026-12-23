@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""check — the facet standard: each facet folder holds a memory lane that passes the memory standard.
+
+Usage: check                    every folder under .abx/facets/ (blocks: exit 1 on any)
+Exit 0 pass, 1 a facet breaks the shape (one line each), 2 the check could not run.
+An empty facet folder passes: it is a placeholder. The shape is SKILL.md one folder up; the memory part is
+memory/scripts/check, which this runs on every lane it finds.
+"""
+import glob, os, subprocess, sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.realpath(os.path.join(HERE, '../../../..'))
+MEMCHECK = os.path.join(HERE, '../memory/scripts/check')
+
+
+def main(argv):
+    if argv:
+        print(__doc__); return 2
+    facets = sorted(d for d in glob.glob(os.path.join(ROOT, '.abx/facets/*')) if os.path.isdir(d))
+    if not facets:
+        print('facet standard: no facet folders under .abx/facets (nothing to check)'); return 0
+    bad, lanes = 0, []
+    for f in facets:
+        rel = os.path.relpath(f, ROOT)
+        if not os.listdir(f):
+            continue
+        lane = os.path.join(f, 'memory')
+        if not os.path.isfile(os.path.join(lane, 'MEMORY.md')):
+            print(f'{rel}: no memory/MEMORY.md (copy the mold: .abx/standards/facet/memory/MEMORY.tmp.md)'); bad += 1
+            continue
+        lanes.append(lane)
+    if lanes:
+        r = subprocess.run([sys.executable, MEMCHECK, *lanes])
+        if r.returncode == 2:
+            return 2
+        bad += r.returncode
+    if not bad:
+        print(f'facet standard: {len(facets)} facet folder(s) pass')
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,75 @@
+{
+  "_doc": "Which standard reaches the model when. Paths are from .abx/. 'inject' is shown once per session, the first time the moment comes (the call is refused once with the text, then retried); 'check' runs on every matching write and refuses a malformed one. A kind with only 'check' (no tools, no path) runs in --check-all alone. Read by standards.py.",
+  "memory": {
+    "tools": [
+      "Write",
+      "Edit"
+    ],
+    "path": "(^|/)\\.abx/facets/[^/]+/memory/[^/]+\\.md$",
+    "inject": [
+      "standards/facet/memory/SKILL.md",
+      "standards/facet/memory/rule.md",
+      "standards/facet/memory/MEMORY.tmp.md"
+    ],
+    "check": "standards/facet/memory/scripts/check"
+  },
+  "facet": {
+    "check": "standards/facet/scripts/check"
+  },
+  "index": {
+    "tools": [
+      "Write",
+      "Edit"
+    ],
+    "path": "(^|/)(CLAUDE|INDEX)\\.md$",
+    "inject": [
+      "standards/index/SKILL.md",
+      "standards/index/rule.md"
+    ],
+    "check": "standards/index/scripts/check"
+  },
+  "bin-tool": {
+    "tools": [
+      "Write",
+      "Edit"
+    ],
+    "path": "(^|/)\\.abx/bin/[^/]+$",
+    "inject": [
+      "standards/bin-tool/SKILL.md",
+      "standards/bin-tool/rule.md"
+    ],
+    "check": "standards/bin-tool/scripts/check"
+  },
+  "git": {
+    "tools": [
+      "Bash"
+    ],
+    "command": "(^|[;&|(]\\s*|\\s)git(\\s+-C\\s+\\S+)?\\s+commit\\b",
+    "inject": [
+      "standards/git/SKILL.md",
+      "standards/git/rule.md"
+    ],
+    "check": "standards/git/scripts/check"
+  },
+  "prompt": {
+    "tools": [
+      "Write",
+      "Edit"
+    ],
+    "path": "(^|/)\\.abx/prompt/.+",
+    "inject": [
+      "standards/prompt/SKILL.md",
+      "standards/prompt/rule.md",
+      "standards/prompt/templates/SECTION.tmp.md",
+      "standards/prompt/templates/TOOL.tmp.md",
+      "standards/prompt/templates/cut.tmp.json"
+    ],
+    "check": "standards/prompt/scripts/check"
+  },
+  "compact": {
+    "event": "PreCompact",
+    "inject": [
+      "standards/compact/rule.md"
+    ]
+  }
+}

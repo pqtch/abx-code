@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+# -I: with a plain -c, python puts the current folder on its import path, so a pathlib.py there would run
+script=$(python3 -I -c 'import pathlib,sys; print(pathlib.Path(sys.argv[1]).resolve().parents[1])' "$0")
+if [ "$#" -gt 0 ] && [ "$1" = demo ]; then
+    exec python3 -B "$script/scripts/demo.py"
+fi
+if [ "$#" -gt 0 ] && [ "$1" = start ]; then
+    shift
+    export ABX_FACET="$1"
+    shift
+    python3 -B "$script/scripts/abx.py" doctor >/dev/null
+    exec claude --plugin-dir "$script" "$@"
+fi
+exec python3 -B "$script/scripts/abx.py" "$@"

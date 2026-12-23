@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""check — the memory standard: one memory per file, a closed type, and a MEMORY.md row that points at each file.
+
+Usage: check [<lane-dir>...]        every lane given, or every .abx/facets/*/memory/ under the repo (blocks: exit 1)
+       check --stdin <path>         one file's proposed content on stdin, judged as if it were at <path>
+                                    (the standards hook runs this before a Write or Edit lands)
+Exit 0 pass, 1 a file breaks the standard (one line each: path: what is wrong), 2 the check could not run.
+The rules it enforces are rule.md and spec.json beside this folder; the mold is MEMORY.tmp.md.
+"""
+import glob, os, re, sys
+
+import json
+SPEC_PATH = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'spec.json')
+try:
+    SPEC = json.load(open(SPEC_PATH))
+except (OSError, ValueError) as e:
+    print(f'check: cannot read {SPEC_PATH}: {e}', file=sys.stderr); sys.exit(2)
+TYPES = tuple(SPEC['types'])
+TYPES_TXT = ', '.join(TYPES)
+FNAME = re.compile(SPEC['filename']['pattern'].replace('{types}', '|'.join(TYPES)))
+ROW = re.compile(SPEC['row']['pattern'])
+SLUG = re.compile(SPEC['slug'])
+FM = SPEC['frontmatter']
+REQ = FM['required']
+FORBIDDEN = SPEC['forbidden_types']
+ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), '../../../../..'))
+
+
+def frontmatter(text):
+    if not text.startswith('---\n'):
+        return None, text
+    end = text.find('\n---', 4)
+    if end < 0:
+        return None, text
+    fm = {}
+    for line in text[4:end].split('\n'):
+        if not line.strip():
+            continue
+        if line[0] in ' \t':
+            fm.setdefault('_nested', []).append(line.strip())
+            continue
+        k, _, v = line.partition(':')
+        fm[k.strip()] = v.strip()
+    return fm, text[end + 4:].lstrip('\n')
+
+
+def memory_problems(name, text):
+    """name: the bare filename. -> list of problems for one memory file."""
+    out = []
+    if not FNAME.match(name):
+        return [SPEC['filename']['problem'].format(types=TYPES_TXT)]
+    fm, body = frontmatter(text)
+    if fm is None:
+        return [FM['missing']['problem']]
+    if 'metadata' in fm or fm.get('_nested'):
+        out.append(FM['nested']['problem'])
+    if not SLUG.match(fm.get('name', '')):
+        out.append(REQ['name']['problem'])
+    if not fm.get('description'):
+        out.append(REQ['description']['problem'])
+    t = fm.get('type', '')
+    if t in FORBIDDEN:
+        out.append(FORBIDDEN[t]['message'])
+    elif t not in TYPES:
+        out.append(REQ['type']['problem'].format(types=TYPES_TXT, got=repr(t)))
+    elif not name.startswith(t + '_'):
+        out.append(REQ['type']['mismatch'].format(type=t, prefix=name.split('_')[0]))
+    if not body.strip():
+        out.append(SPEC['body']['problem'])
+    return out
+
+
+def index_problems(text, lane=None):
+    """MEMORY.md: one 'file.md: trigger' line per file. With lane: rows point at files, every file has a row."""
+    out, seen = [], []
+    for n, line in enumerate(text.split('\n'), 1):
+        if not line.strip() or line.startswith('#'):
+            continue
+        m = ROW.match(line)
+        if not m:
+            out.append(f'line {n}: not a row; write "file.md: trigger" (the moment to open it, not a summary)')
+            continue
+        f = m.group(1)
+        if '/' in f:
+            out.append(f'line {n}: name the file bare ({os.path.basename(f)}); it sits beside the index')
+        if f in seen:
+            out.append(f'line {n}: {f} has a second row')
+        seen.append(f)
+        if lane and not os.path.isfile(os.path.join(lane, f)):
+            out.append(f'line {n}: {f} does not exist in this lane')
+    if lane:
+        for f in sorted(os.listdir(lane)):
+            if f.endswith('.md') and f != 'MEMORY.md' and f not in seen:
+                out.append(f'{f} has no row in MEMORY.md, so nothing will ever open it')
+    return out
+
+
+def judge(path, text, lane=None):
+    name = os.path.basename(path)
+    return index_problems(text, lane) if name == 'MEMORY.md' else memory_problems(name, text)
+
+
+def lanes():
+    return sorted(d for d in glob.glob(os.path.join(ROOT, '.abx/facets/*/memory')) if os.path.isdir(d))
+
+
+def main(argv):
+    if argv[:1] == ['--stdin']:
+        if len(argv) < 2:
+            print('check: --stdin needs the path', file=sys.stderr); return 2
+        probs = judge(argv[1], sys.stdin.read())
+        for p in probs:
+            print(f'{argv[1]}: {p}')
+        return 1 if probs else 0
+    if argv[:1] in (['-h'], ['--help']):
+        print(__doc__); return 2
+    todo = [os.path.realpath(a) for a in argv] or lanes()
+    if not todo:
+        print('memory standard: no lanes found under .abx/facets/*/memory (nothing to check)')
+        return 0
+    bad = 0
+    for lane in todo:
+        if not os.path.isdir(lane):
+            print(f'check: {lane} is not a directory', file=sys.stderr); return 2
+        rel = os.path.relpath(lane, ROOT)
+        if not os.path.isfile(os.path.join(lane, 'MEMORY.md')):
+            print(f'{rel}: no MEMORY.md'); bad += 1; continue
+        for f in sorted(os.listdir(lane)):
+            p = os.path.join(lane, f)
+            if not f.endswith('.md') or not os.path.isfile(p):
+                continue
+            for prob in judge(p, open(p, errors='replace').read(), lane):
+                print(f'{rel}/{f}: {prob}'); bad += 1
+    if not bad:
+        print(f'memory standard: {len(todo)} lane(s) pass')
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

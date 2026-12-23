@@ -1,0 +1,6 @@
+{
+  "name": "abx-code",
+  "description": "Personal facets for Claude Code.",
+  "owner": {"name": "pqtch"},
+  "plugins": [{"name": "abx", "source": "./plugin", "description": "Bring your personal collaborators from one project to the next."}]
+}

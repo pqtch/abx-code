@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""check — the prompt standard: the .abx/prompt/ folder holds only known kinds, every cut says why, and it fits the budget.
+
+Usage: check [--root DIR]                    the whole folder, and the mod's state files (exit 1 on any problem)
+       check [--root DIR] --stdin <path>     one file's proposed content on stdin, judged as if at <path> (the standards hook)
+       check [--root DIR] --state            only the state files: a cut id that matched nothing is refused
+Exit 0 pass, 1 a problem (one line each: path: what is wrong), 2 the check could not run. DIR defaults to the repo root.
+The shape (rule.md beside this folder's SKILL.md): sections/<NN->id.md, cut.json, tools/<Tool>.md, surfaces/<name>/ the same.
+"""
+import glob, json, os, re, sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.realpath(os.path.join(HERE, '../../../..'))
+CUT_KEYS = ('sections', 'tools', 'attachments')
+
+
+def frontmatter(text):
+    m = re.match(r'---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)', text, re.S)
+    if not m:
+        return {}, text.strip()
+    meta = {}
+    for line in m.group(1).splitlines():
+        kv = re.match(r'([A-Za-z0-9_-]+)\s*:\s*(.*?)\s*$', line)
+        if kv:
+            meta[kv.group(1)] = kv.group(2).strip('"\'')
+    return meta, text[m.end():].strip()
+
+
+def section_id(name):
+    return re.sub(r'^\d+-', '', name[:-3])
+
+
+def check_layer(rel, read, listing, probs):
+    """One layer (the base, or one surface). rel is its path from the root; returns (sections {id: chars}, tool text chars)."""
+    sections, tools = {}, 0
+    names = listing(rel)
+    for n in names:
+        p = f'{rel}/{n}'
+        if n == 'cut.json':
+            check_cut(p, read(p), probs)
+        elif n in ('sections', 'tools'):
+            for f in listing(p):
+                fp = f'{p}/{f}'
+                if listing(fp) is not None and listing(fp) != []:
+                    probs.append((fp, f'{fp}: stray folder; only {n}/*.md files belong here', False)); continue
+                if not f.endswith('.md'):
+                    probs.append((fp, f'{fp}: stray file; only .md files belong in {n}/', False)); continue
+                text = read(fp)
+                meta, body = frontmatter(text)
+                if n == 'sections':
+                    sid = section_id(f)
+                    if sid in sections:
+                        probs.append((rel, f'{fp}: section id "{sid}" is used twice in {rel}', True))
+                    sections[sid] = len(body)
+                    if not body:
+                        probs.append((fp, f'{fp}: the section has no text', False))
+                else:
+                    if meta.get('mode', 'append') not in ('append', 'replace'):
+                        probs.append((fp, f'{fp}: mode must be append or replace, not "{meta["mode"]}"', False))
+                    if meta.get('deferred', 'true') not in ('true', 'false'):
+                        probs.append((fp, f'{fp}: deferred must be true or false, not "{meta["deferred"]}"', False))
+                    if not body and 'deferred' not in meta:
+                        probs.append((fp, f'{fp}: the tool text has neither a body nor a deferred key', False))
+                    tools += len(body)
+        else:
+            probs.append((p, f'{p}: stray {"folder" if listing(p) else "file"}; the known kinds are sections/, tools/, cut.json, surfaces/', False))
+    return sections, tools
+
+
+def check_cut(p, text, probs):
+    try:
+        j = json.loads(text)
+    except ValueError as e:
+        probs.append((p, f'{p}: not valid JSON ({e})', False)); return
+    if not isinstance(j, dict):
+        probs.append((p, f'{p}: must be an object with the keys {", ".join(CUT_KEYS)}', False)); return
+    for k in j:
+        if k not in CUT_KEYS:
+            probs.append((p, f'{p}: unknown key "{k}"; only {", ".join(CUT_KEYS)}', False))
+    for k in CUT_KEYS:
+        v = j.get(k, {})
+        if not isinstance(v, dict):
+            probs.append((p, f'{p}: "{k}" must map names to reasons', False)); continue
+        for name, why in v.items():
+            if not isinstance(why, str) or not why.strip():
+                probs.append((p, f'{p}: cut {k[:-1]} "{name}" has no reason', False))
+
+
+def folder_problems(root, overrides=None):
+    """Every problem in <root>/.abx/prompt, as (path, line, is_folder_level). overrides: {rel path: proposed text}."""
+    overrides = overrides or {}
+    base = '.abx/prompt'
+    files = set(overrides)
+    for dp, _, fs in os.walk(os.path.join(root, base)):
+        for f in fs:
+            files.add(os.path.relpath(os.path.join(dp, f), root))
+    if not files:
+        return []
+    files = {f for f in files if f.startswith(base + '/')}
+
+    def read(p):
+        return overrides[p] if p in overrides else open(os.path.join(root, p), errors='replace').read()
+
+    def listing(d):
+        pre = d + '/'
+        kids = sorted({f[len(pre):].split('/')[0] for f in files if f.startswith(pre)})
+        return kids or ([] if d in files else None)
+
+    try:
+        budget = json.load(open(os.path.join(HERE, '../spec.json')))['budgetChars']
+    except (OSError, ValueError, KeyError) as e:
+        raise SystemExit(f'check: cannot read spec.json budget: {e}')
+    probs = []
+    bsec, btools = check_layer(base, read, lambda d: [n for n in (listing(d) or []) if n != 'surfaces'], probs)
+    surfaces = listing(base + '/surfaces') or []
+    if base + '/surfaces' in files:
+        probs.append((base + '/surfaces', f'{base}/surfaces: stray file; it is a folder of <name>/ layers', False))
+        surfaces = []
+    layers = {}
+    for s in surfaces:
+        sp = f'{base}/surfaces/{s}'
+        if sp in files:
+            probs.append((sp, f'{sp}: stray file; each surface is a folder', False)); continue
+        layers[s] = check_layer(sp, read, listing, probs)
+    over = [('base', sum(bsec.values()) + btools)]
+    for s, (sec, tl) in layers.items():
+        merged = {**bsec, **sec}                   # a surface section with a base id replaces it
+        over.append((f'surface {s}', sum(merged.values()) + btools + tl))
+    for label, total in over:
+        if total > budget:
+            probs.append((base, f'{base}: {label} is {total} chars of sections and tool texts, over the budget of {budget}', True))
+    return probs
+
+
+def state_problems(root):
+    out = []
+    # only the newest state file: an older session's unmatched cut was fixed or is history, and would flag forever
+    files = sorted(glob.glob(os.path.join(root, '.abx/state/prompt/*.json')), key=os.path.getmtime)[-1:]
+    for p in files:
+        rel = os.path.relpath(p, root)
+        try:
+            s = json.load(open(p))
+        except (OSError, ValueError) as e:
+            out.append(f'{rel}: unreadable ({e})'); continue
+        if s.get('error'):
+            out.append(f'{rel}: the mod could not apply the folder: {s["error"]}')
+        for kind in ('sections', 'tools'):
+            for name in (s.get('unmatched') or {}).get(kind, []):
+                out.append(f'{rel}: cut {kind[:-1]} "{name}" matches nothing; Claude Code renamed or dropped it, so the cut does nothing')
+    return out
+
+
+def main(argv):
+    root, args = ROOT, list(argv)
+    if '--root' in args:
+        i = args.index('--root')
+        if i + 1 >= len(args):
+            print(__doc__); return 2
+        root = os.path.realpath(args[i + 1]); del args[i:i + 2]
+    if args[:1] == ['--stdin']:
+        if len(args) < 2:
+            print('check: --stdin needs the path', file=sys.stderr); return 2
+        rel = os.path.relpath(os.path.realpath(os.path.join(root, args[1])), root) if not os.path.isabs(args[1]) else os.path.relpath(args[1], root)
+        out = [m for p, m, folder in folder_problems(root, {rel: sys.stdin.read()}) if p == rel or folder]
+    elif args == ['--state']:
+        out = state_problems(root)
+    elif not args:
+        out = [m for _, m, _f in folder_problems(root)] + state_problems(root)
+    else:
+        print(__doc__); return 2
+    for m in out:
+        print(m)
+    if not out and not args:
+        print('prompt standard: .abx/prompt passes' if os.path.isdir(os.path.join(root, '.abx/prompt')) else 'prompt standard: no .abx/prompt folder (nothing to check)')
+    return 1 if out else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

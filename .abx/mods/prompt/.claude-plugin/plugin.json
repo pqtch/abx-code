@@ -1,0 +1,5 @@
+{
+  "name": "prompt",
+  "version": "0.1.0",
+  "description": "Applies a workspace's .abx/prompt/ folder: sections added to the system prompt, native sections, tools and attachments cut, tool descriptions appended to or replaced. Inert when the folder is absent."
+}
