@@ -68,6 +68,18 @@ class Facets(unittest.TestCase):
         with self.assertRaises(ValueError):
             tool(self.lane, "note", dict(topic="public", text="secret"))
 
+    def test_a_line_ending_in_a_question_is_not_a_decision(self):
+        self.event(
+            "UserPromptSubmit",
+            prompt="remember the parser bug: can you fix it before lunch?",
+        )
+        self.assertEqual(Lane(self.root).memories(), [])
+        self.event("UserPromptSubmit", prompt="remember indent: We use tabs.")
+        self.event("UserPromptSubmit", prompt="correct indent: should we use spaces?  ")
+        self.assertEqual(
+            [m["text"] for m in Lane(self.root).memories()], ["We use tabs."]
+        )
+
     def test_immediate_correction_and_undo(self):
         self.event("UserPromptSubmit", prompt="remember garden: Use red pots.")
         self.event(

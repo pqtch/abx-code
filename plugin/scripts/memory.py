@@ -201,7 +201,11 @@ def boot(lane):
 def command(lane, prompt, sid):
     """Only explicit single-line commands directly change durable project state."""
     match = ACTION.fullmatch(prompt.strip())
-    if match:
+    if match and not (
+        # "remember the bug: can you fix it?" asks for work. It decides nothing.
+        match[1].casefold() in ("remember", "correct")
+        and match[3].rstrip().endswith(("?", "？"))
+    ):
         action, key, text = match.groups()
         key = topic(key)
         action = action.casefold()
